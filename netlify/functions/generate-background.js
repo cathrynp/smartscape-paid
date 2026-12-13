@@ -190,6 +190,307 @@ async function callClaude(apiKey, modelOrList, maxTokens, messages, usageAcc, sy
   throw lastErr || new Error('Anthropic call failed');
 }
 
+// ---------- free caterpillar-host labels (no AI cost) ----------
+// When the Pollinators goal is selected and the writer left a known caterpillar host plant without
+// its label, the label is added here. Matching uses the scientific name in the plant line, so it
+// works anywhere the plant is recommended (a plant is only recommended where it is native).
+// Add a name only after checking it against a non-Wikipedia source.
+// Sources, by tier:
+//  - Butterfly relationship documented (label names butterflies): Oregon State Univ. Garden Ecology Lab,
+//    Benton SWCD, East Multnomah SWCD, USDA NRCS plant fact sheets, Kwantlen Polytechnic Univ. plant guide,
+//    Tucson Audubon Caterpillar Approved Habitat guide, US Fish & Wildlife Service (early blue violet).
+//  - Butterflies and moths (label names both): National Wildlife Federation "Commercially Available Host Plants
+//    for Butterflies and Moths" lists for each ecoregion (Eastern Temperate Forests, Great Plains, North American
+//    Deserts, Northern Forests, Rocky Mountains, Mediterranean California, Southern Semi-Arid Highlands, Tropical
+//    Humid Forests, Marine West Coast via Whidbey Audubon) and NWF keystone-plant genera (Tallamy), plus the
+//    Alaska Native Plant Society and USFWS Alaska pollinator guides (lupine, viburnum, asters).
+//  - Hawaii: Univ. of Hawaii CTAHR Pulelehua Project and Bishop Museum (Kamehameha butterfly on native nettle
+//    relatives); Honolulu Star-Bulletin and Hawaii Home Grown (Blackburn's blue on koa and a'ali'i).
+//  - Added in the second research pass (all non-Wikipedia): coontie (UF/IFAS, Florida Museum of Natural History: atala);
+//    California buckwheat (UC Irvine Natural History: Bernardino blue, gray hairstreak, Behr's metalmark) and Eriogonum
+//    (Pollinator Partnership N. California guide); antelope bitterbrush (UC Davis butterfly site: Behr's hairstreak);
+//    yellow rabbitbrush (Journal of the Lepidopterists' Society 2018: sagebrush checkerspot); mountain mahogany
+//    (UC Davis, Santa Barbara Museum of Natural History, Oregon Wildlife Action Plan: mountain mahogany hairstreak);
+//    black-eyed Susan and purple coneflower (Cornell Monroe, Illinois Extension, Nebraska Extension: silvery checkerspot);
+//    downy, Allegheny and shadbush serviceberry (NC State Extension, Cornell Monroe: red-spotted purple, viceroy);
+//    possumhaw (Native Plant Society of Texas, Alabama Butterfly Atlas: Henry's elfin); fireweed (Lady Bird Johnson
+//    Wildflower Center, USA National Phenology Network: white-lined sphinx moth); shrubby cinquefoil (Lepidopterists'
+//    Society paper: dorcas copper); sedges (Univ. of Minnesota, Sonoma County Master Gardeners: skippers).
+//    Checked and NOT added because sources do not show a host role: blue mistflower and Indian blanket (Florida Museum of
+//    Natural History lists no host), firebush (UF/IFAS lists nectar only), American beautyberry, Virginia sweetspire,
+//    Lewis flax and creeping phlox, ilima and ma'o in Hawaii.
+//  - Milkweeds (Asclepias): monarch host plants everywhere (USDA Forest Service, NRCS, Xerces monarch guides).
+const HOST_LABEL = 'native butterflies (caterpillar host plant)';
+const HOST_LABEL_BM = 'native butterflies and moths (caterpillar host plant)';
+const HOST_LABEL_KAME = 'Kamehameha butterflies (caterpillar host plant)';
+const HOST_LABEL_HBLUE = 'Hawaiian blue butterflies (caterpillar host plant)';
+const MONARCH_LABEL = 'monarch butterflies (host plant for monarch caterpillars)';
+const HOST_SPECIES_BUTTERFLY = [
+  'Holodiscus discolor',
+  'Eriophyllum lanatum',
+  'Ribes sanguineum',
+  'Acer circinatum',
+  'Sidalcea campestris',
+  'Calliandra eriophylla',
+  'Viola adunca',
+  'Eriogonum fasciculatum',
+  'Purshia tridentata',
+  'Chrysothamnus viscidiflorus',
+  'Cercocarpus betuloides',
+  'Rudbeckia hirta',
+  'Echinacea purpurea',
+  'Amelanchier arborea',
+  'Amelanchier laevis',
+  'Amelanchier canadensis',
+  'Ilex decidua',
+  'Zamia integrifolia',
+  'Zamia pumila',
+  'Zamia floridana',
+  'Dasiphora fruticosa',
+  'Potentilla fruticosa'
+];
+const HOST_SPECIES_KAME = [
+  'Pipturus albidus',
+  'Touchardia latifolia',
+  'Boehmeria grandis',
+  'Urera glabra'
+];
+const HOST_SPECIES_HBLUE = [
+  'Acacia koa',
+  'Dodonaea viscosa'
+];
+const HOST_SPECIES_BM = [
+  'Chamerion angustifolium',
+  'Chamaenerion angustifolium',
+  'Epilobium angustifolium',
+  'Acacia farnesiana',
+  'Acer macrophyllum',
+  'Acer negundo',
+  'Acer saccharinum',
+  'Achillea millefolium',
+  'Aesculus californica',
+  'Aesculus pavia',
+  'Alnus rubra',
+  'Amelanchier alnifolia',
+  'Amorpha canescens',
+  'Amorpha fruticosa',
+  'Andropogon gerardii',
+  'Andropogon virginicus',
+  'Aquilegia coerulea',
+  'Arctostaphylos patula',
+  'Artemisia frigida',
+  'Artemisia tridentata',
+  'Baccharis pilularis',
+  'Baccharis salicifolia',
+  'Bacopa monnieri',
+  'Baptisia tinctoria',
+  'Betula nigra',
+  'Bouteloua curtipendula',
+  'Bouteloua gracilis',
+  'Canna flaccida',
+  'Castilleja integra',
+  'Castilleja linariifolia',
+  'Ceanothus americanus',
+  'Ceanothus sanguineus',
+  'Celtis laevigata',
+  'Cephalanthus occidentalis',
+  'Chamaecrista fasciculata',
+  'Chelone glabra',
+  'Chilopsis linearis',
+  'Chrysothamnus nauseosus',
+  'Clarkia unguiculata',
+  'Coccoloba uvifera',
+  'Conocarpus erectus',
+  'Coreopsis leavenworthii',
+  'Cornus amomum',
+  'Cornus sericea',
+  'Cylindropuntia bigelovii',
+  'Deschampsia cespitosa',
+  'Epilobium canum',
+  'Eragrostis elliottii',
+  'Ericameria nauseosa',
+  'Erigeron speciosus',
+  'Erythrina herbacea',
+  'Eupatorium fistulosum',
+  'Eupatorium perfoliatum',
+  'Eupatorium purpureum',
+  'Eutrochium fistulosum',
+  'Eutrochium purpureum',
+  'Festuca idahoensis',
+  'Ficus aurea',
+  'Fouquieria splendens',
+  'Fragaria chiloensis',
+  'Fragaria vesca',
+  'Fragaria virginiana',
+  'Frangula californica',
+  'Gaillardia aristata',
+  'Geranium maculatum',
+  'Gilia capitata',
+  'Grindelia camporum',
+  'Helianthus annuus',
+  'Helianthus debilis',
+  'Helianthus divaricatus',
+  'Helianthus maximiliani',
+  'Hibiscus moscheutos',
+  'Iris versicolor',
+  'Isocoma menziesii',
+  'Juncus effusus',
+  'Juncus ensifolius',
+  'Juniperus scopulorum',
+  'Lantana involucrata',
+  'Leymus cinereus',
+  'Leymus condensatus',
+  'Lobelia cardinalis',
+  'Lonicera sempervirens',
+  'Lupinus albifrons',
+  'Lupinus argenteus',
+  'Lupinus formosus',
+  'Lupinus nootkatensis',
+  'Lupinus polyphyllus',
+  'Lupinus rivularis',
+  'Lysiloma latisiliquum',
+  'Malus fusca',
+  'Monarda fistulosa',
+  'Muhlenbergia rigens',
+  'Oenothera caespitosa',
+  'Panicum virgatum',
+  'Passiflora suberosa',
+  'Penstemon eatonii',
+  'Penstemon heterophyllus',
+  'Penstemon pseudospectabilis',
+  'Penstemon strictus',
+  'Phacelia tanacetifolia',
+  'Phlox nana',
+  'Pinus ponderosa',
+  'Piscidia piscipula',
+  'Pithecellobium keyense',
+  'Platanus racemosa',
+  'Populus angustifolia',
+  'Populus deltoides',
+  'Prunus emarginata',
+  'Prunus ilicifolia',
+  'Prunus serotina',
+  'Prunus virginiana',
+  'Quercus alba',
+  'Quercus virginiana',
+  'Rhamnus californica',
+  'Rhus aromatica',
+  'Rhus glabra',
+  'Rhus trilobata',
+  'Ribes aureum',
+  'Ribes odoratum',
+  'Ribes speciosum',
+  'Robinia neomexicana',
+  'Rosa carolina',
+  'Rosa gymnocarpa',
+  'Rosa nutkana',
+  'Rosa palustris',
+  'Rosa pisocarpa',
+  'Rosa virginiana',
+  'Rosa woodsii',
+  'Rubus odoratus',
+  'Rubus parviflorus',
+  'Rubus spectabilis',
+  'Rudbeckia laciniata',
+  'Salix discolor',
+  'Salix exigua',
+  'Salix laevigata',
+  'Salix nigra',
+  'Salix scouleriana',
+  'Salvia coccinea',
+  'Sambucus cerulea',
+  'Schizachyrium scoparium',
+  'Sedum spathulifolium',
+  'Senna ligustrina',
+  'Solidago californica',
+  'Solidago elongata',
+  'Solidago gigantea',
+  'Solidago nemoralis',
+  'Solidago rugosa',
+  'Solidago sempervirens',
+  'Sphaeralcea coccinea',
+  'Thalictrum dioicum',
+  'Thermopsis montana',
+  'Tilia americana',
+  'Tripsacum dactyloides',
+  'Tsuga heterophylla',
+  'Vaccinium angustifolium',
+  'Vaccinium corymbosum',
+  'Vaccinium parvifolium',
+  'Vachellia farnesiana',
+  'Verbena hastata',
+  'Verbena lasiostachys',
+  'Viburnum dentatum',
+  'Viburnum edule',
+  'Viburnum prunifolium',
+  'Viola glabella',
+  'Viola nuttallii',
+  'Viola pedata',
+  'Zauschneria californica'
+];
+const HOST_GENERA_BUTTERFLY = [
+  'Eriogonum',
+  'Cercocarpus',
+  'Echinacea',
+  'Carex'
+];
+const HOST_GENERA_BM = [
+  'Acer',
+  'Alnus',
+  'Arctostaphylos',
+  'Betula',
+  'Carya',
+  'Ceanothus',
+  'Liatris',
+  'Lupinus',
+  'Monarda',
+  'Populus',
+  'Prunus',
+  'Quercus',
+  'Rosa',
+  'Rubus',
+  'Salix',
+  'Solidago',
+  'Symphyotrichum',
+  'Vernonia',
+  'Viburnum'
+];
+function hostLabelFor(genus, species) {
+  const bin = genus + ' ' + species;
+  if (genus === 'Asclepias') return MONARCH_LABEL;
+  if (HOST_SPECIES_KAME.indexOf(bin) !== -1) return HOST_LABEL_KAME;
+  if (HOST_SPECIES_HBLUE.indexOf(bin) !== -1) return HOST_LABEL_HBLUE;
+  if (HOST_SPECIES_BUTTERFLY.indexOf(bin) !== -1 || HOST_GENERA_BUTTERFLY.indexOf(genus) !== -1) return HOST_LABEL;
+  if (HOST_SPECIES_BM.indexOf(bin) !== -1 || HOST_GENERA_BM.indexOf(genus) !== -1) return HOST_LABEL_BM;
+  return '';
+}
+function addHostLabels(t, siteDetails) {
+  const added = [];
+  if (!/Goals:[^\n]*Pollinators/i.test(String(siteDetails || ''))) return { text: t, added: added };
+  const lines = String(t).split('\n').map(function (line) {
+    if (!/^\s*-/.test(line)) return line;
+    const sn = line.match(/^\s*-[^(]*\(([A-Z][a-z]+)\s+(?:x\s+|\u00d7\s*)?([a-z][a-z-]+)/);
+    if (!sn) return line;
+    const label = hostLabelFor(sn[1], sn[2]);
+    if (!label) return line;
+    const m = line.match(/(Attracts:\s*)([^]*?)(\.?\s*Lifecycle:)/i);
+    if (!m) return line;
+    let items = m[2].split(/,\s*/).map(function (x) { return x.replace(/^and\s+/i, ''); }).filter(Boolean);
+    if (label === MONARCH_LABEL) {
+      // milkweed must use the exact monarch phrase; replace any other monarch wording
+      if (items.indexOf(MONARCH_LABEL) !== -1 && !/\(caterpillar host plant\)/.test(m[2])) return line;
+      items = items.filter(function (x) { return !/^monarch butterflies/i.test(x.trim()); });
+    } else {
+      if (/host plant/i.test(m[2])) return line; // writer already labeled it
+      // drop a bare "butterflies" item so the label is not repeated
+      items = items.filter(function (x) { return !/^(native\s+)?butterflies$/i.test(x.trim()); });
+    }
+    added.push(sn[1] + ' ' + sn[2]);
+    return line.replace(m[0], m[1] + [label].concat(items).join(', ') + m[3]);
+  });
+  return { text: lines.join('\n'), added: added };
+}
+
 // ---------- free code fixes ----------
 function applyCodeFixes(t) {
   let out = t;
@@ -598,6 +899,7 @@ exports.handler = async function (event) {
     const writerRaw = text;
     let structureNote = '';
     const isMismatch = /PHOTO_MISMATCH:/.test(text);
+    let hostLabelsAdded = [];
     let reviewed = 0, usedRewrite = false, reviewerOk = true, reviewerRan = false, reviewerNotes = '', reviewerProposed = 0, reviewerDetail = null;
     if (!isMismatch) {
       // structure check -> Sonnet full rewrite (rare)
@@ -623,6 +925,7 @@ exports.handler = async function (event) {
         text = rv.text; reviewed = rv.changed; reviewerOk = rv.ok; reviewerRan = true; reviewerNotes = rv.notes || ''; reviewerProposed = rv.proposed || 0; reviewerDetail = rv.detail || null;
         text = applyCodeFixes(text);
       }
+      const hl = addHostLabels(text, siteDetails); text = hl.text; hostLabelsAdded = hl.added;
     }
 
     // ----- count the run (not for photo mismatches) -----
@@ -647,7 +950,7 @@ exports.handler = async function (event) {
         .setJSON(jobId, { time: new Date().toISOString(), cost: cost, usage: usage, rewrite: usedRewrite, reviewerFixes: reviewed, reviewerOk: reviewerOk });
     } catch (e) { /* non-blocking */ }
 
-    const debugNote = { time: new Date().toISOString(), cost: cost, usage: usage, writer: writerModel, models: TASK_MODELS, rewrite: usedRewrite, reviewerRan: reviewerRan, reviewerOk: reviewerOk, reviewerProposed: reviewerProposed, reviewerApplied: reviewed, reviewerNotes: reviewerNotes, reviewerDetail: reviewerDetail, writerRaw: writerRaw, structureProblem: structureNote, costByModel: costByModel(usage), finalText: text };
+    const debugNote = { time: new Date().toISOString(), cost: cost, usage: usage, writer: writerModel, models: TASK_MODELS, rewrite: usedRewrite, reviewerRan: reviewerRan, reviewerOk: reviewerOk, reviewerProposed: reviewerProposed, reviewerApplied: reviewed, reviewerNotes: reviewerNotes, reviewerDetail: reviewerDetail, writerRaw: writerRaw, hostLabelsAdded: hostLabelsAdded, structureProblem: structureNote, costByModel: costByModel(usage), finalText: text };
     try {
       await getStore({ name: 'run-debug', siteID: SITE_ID, token: process.env.BLOBS_TOKEN }).setJSON(jobId, debugNote);
     } catch (e) { console.log('Debug note save failed: ' + e.message); }
@@ -655,7 +958,7 @@ exports.handler = async function (event) {
       status: 'done',
       body: JSON.stringify({ content: [{ type: 'text', text: text }] }),
       warning: warning,
-      debug: { cost: cost, usage: usage, writer: writerModel, models: TASK_MODELS, rewrite: usedRewrite, reviewerRan: reviewerRan, reviewerOk: reviewerOk, reviewerProposed: reviewerProposed, reviewerApplied: reviewed, reviewerNotes: reviewerNotes, reviewerDetail: reviewerDetail, writerRaw: writerRaw, structureProblem: structureNote, costByModel: costByModel(usage), finalText: text },
+      debug: { cost: cost, usage: usage, writer: writerModel, models: TASK_MODELS, rewrite: usedRewrite, reviewerRan: reviewerRan, reviewerOk: reviewerOk, reviewerProposed: reviewerProposed, reviewerApplied: reviewed, reviewerNotes: reviewerNotes, reviewerDetail: reviewerDetail, writerRaw: writerRaw, hostLabelsAdded: hostLabelsAdded, structureProblem: structureNote, costByModel: costByModel(usage), finalText: text },
       promo: auth.k === 'promo',
       buyLink: auth.k === 'promo' && newCount >= RUN_CAP ? BUY_LINK : ''
     });
