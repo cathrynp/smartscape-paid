@@ -438,12 +438,15 @@ const HOST_SPECIES_BM = [
   'Viola pedata',
   'Zauschneria californica'
 ];
+// Third research pass (Dec 2026): Phyla (frogfruit) larval host for phaon crescent, common buckeye, white peacock
+// (Lady Bird Johnson Wildflower Center, Native Plant Society of Texas, UF/IFAS). No Wikipedia.
 const HOST_GENERA_BUTTERFLY = [
   'Eriogonum',
   'Cercocarpus',
   'Echinacea',
   'Carex',
-  'Ilex'
+  'Ilex',
+  'Phyla'
 ];
 const HOST_GENERA_BM = [
   'Acer',
