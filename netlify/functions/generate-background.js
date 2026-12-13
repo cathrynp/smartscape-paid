@@ -216,6 +216,13 @@ async function callClaude(apiKey, modelOrList, maxTokens, messages, usageAcc, sy
 //    possumhaw (Native Plant Society of Texas, Alabama Butterfly Atlas: Henry's elfin); fireweed (Lady Bird Johnson
 //    Wildflower Center, USA National Phenology Network: white-lined sphinx moth); shrubby cinquefoil (Lepidopterists'
 //    Society paper: dorcas copper); sedges (Univ. of Minnesota, Sonoma County Master Gardeners: skippers).
+//    Third pass: eastern redbud (BAMONA, Henry's elfin) and hollies in the southeast (Gatrelle, Taxonomic Report 1999;
+//    BAMONA: dahoon, American holly, yaupon); western redbud has a documented moth caterpillar (UC ANR Bug Squad), so it
+//    gets the butterflies-and-moths wording.
+//    Blue elderberry stays on the butterflies-and-moths list from the NWF Rocky Mountains list; 'Sambucus nigra' was added
+//    because the writer names it 'Sambucus nigra subsp. cerulea' (UC ANR pages describe pollen use only, not caterpillars).
+//    Checked in the third pass and NOT added: blue wildrye (only Wikipedia names a butterfly host), California poppy (only generalist moths in
+//    the Natural History Museum HOSTS database), goldfields, Simpson's stopper, sea oats, coastalplain honeycombhead.
 //    Checked and NOT added because sources do not show a host role: blue mistflower and Indian blanket (Florida Museum of
 //    Natural History lists no host), firebush (UF/IFAS lists nectar only), American beautyberry, Virginia sweetspire,
 //    Lewis flax and creeping phlox, ilima and ma'o in Hawaii.
@@ -247,7 +254,8 @@ const HOST_SPECIES_BUTTERFLY = [
   'Zamia pumila',
   'Zamia floridana',
   'Dasiphora fruticosa',
-  'Potentilla fruticosa'
+  'Potentilla fruticosa',
+  'Cercis canadensis'
 ];
 const HOST_SPECIES_KAME = [
   'Pipturus albidus',
@@ -260,6 +268,8 @@ const HOST_SPECIES_HBLUE = [
   'Dodonaea viscosa'
 ];
 const HOST_SPECIES_BM = [
+  'Sambucus nigra',
+  'Cercis occidentalis',
   'Chamerion angustifolium',
   'Chamaenerion angustifolium',
   'Epilobium angustifolium',
@@ -432,7 +442,8 @@ const HOST_GENERA_BUTTERFLY = [
   'Eriogonum',
   'Cercocarpus',
   'Echinacea',
-  'Carex'
+  'Carex',
+  'Ilex'
 ];
 const HOST_GENERA_BM = [
   'Acer',
