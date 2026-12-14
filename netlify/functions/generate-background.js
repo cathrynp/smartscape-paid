@@ -47,7 +47,8 @@ const CODE_FIXES = [
   [/Scrub Live Oak(\s*\(Quercus geminata\))/gi, 'Sand Live Oak$1'],
   [/(Coastalplain Honeycombhead\s*\()Balduina uniflora(\))/gi, '$1Balduina angustifolia$2'],
   [/\bCoas[a-z]{0,3}plain Honeycombhead/gi, 'Coastalplain Honeycombhead'],
-  [/\b(?:the\s+)?(?:official\s+)?state wildflower\b/gi, 'a native wildflower']
+  [/\b(?:the\s+)?(?:official\s+)?state wildflower\b/gi, 'a native wildflower'],
+  [/\.?\s*\(woody (?:tree|shrub)\)\.?/gi, '.']
 ];
 
 // Rules the reviewer checks. Add new known mistakes to KNOWN_MISTAKES.
@@ -255,7 +256,13 @@ const HOST_SPECIES_BUTTERFLY = [
   'Zamia floridana',
   'Dasiphora fruticosa',
   'Potentilla fruticosa',
-  'Cercis canadensis'
+  'Cercis canadensis',
+  // Fourth research pass (Dec 2026), non-Wikipedia sources: Dalea purpurea (NC State Extension, Native Plant Society of Texas:
+  // dogface sulphur, Reakirt's blue); Cleome serrulata (Front Range Wild Ones, raisingbutterflies.org: checkered, Becker's, western white)
+  'Dalea purpurea',
+  'Cleome serrulata',
+  'Peritoma serrulata',
+  'Cleomella serrulata'
 ];
 const HOST_SPECIES_KAME = [
   'Pipturus albidus',
@@ -268,6 +275,10 @@ const HOST_SPECIES_HBLUE = [
   'Dodonaea viscosa'
 ];
 const HOST_SPECIES_BM = [
+  // Cornus alternifolia / C. florida: spring azure, cecropia silkmoth (Missouri Dept. of Conservation, Lady Bird Johnson Wildflower Center,
+  // Florida Native Plant Society, NC State Extension)
+  'Cornus alternifolia',
+  'Cornus florida',
   'Sambucus nigra',
   'Cercis occidentalis',
   'Chamerion angustifolium',
@@ -505,6 +516,64 @@ function addHostLabels(t, siteDetails) {
   return { text: lines.join('\n'), added: added };
 }
 
+// ---------- free layer fix: move a plant to the right layer by its listed mature height ----------
+// Shrubs & Bushes plants 20 ft or taller go to Canopy/Trees; Canopy/Trees plants under 12 ft go to Shrubs & Bushes.
+function fixLayers(t) {
+  const ps = plantSection(t);
+  if (!ps) return t;
+  const block = t.slice(ps.start, ps.end);
+  const trail = (block.match(/\s*$/) || [''])[0];
+  const lines = block.slice(0, block.length - trail.length).split('\n');
+  const ORDER = ['Groundcover', 'Wildflowers & Grasses', 'Shrubs & Bushes', 'Canopy/Trees'];
+  function canon(name) {
+    const n = String(name || '').toLowerCase();
+    if (/tree|canopy/.test(n)) return 3;
+    if (/shrub|bush/.test(n)) return 2;
+    if (/wildflower|grass|flower/.test(n)) return 1;
+    if (/ground/.test(n)) return 0;
+    return -1;
+  }
+  const preface = [];
+  const groups = [];
+  let cur = null, ok = true;
+  lines.forEach(function (l) {
+    const m = l.match(/^\s*LAYER:\s*(.+)$/i);
+    if (m) {
+      const c = canon(m[1]);
+      if (c === -1) ok = false;
+      cur = { c: c, items: [] };
+      groups.push(cur);
+    } else if (/^\s*-/.test(l)) {
+      if (!cur) { ok = false; } else cur.items.push(l);
+    } else if (l.trim()) {
+      if (cur) ok = false; else preface.push(l);
+    } else if (!cur) preface.push(l);
+  });
+  if (!ok || !groups.length) return t;
+  let moved = 0;
+  const byLayer = [[], [], [], []];
+  groups.forEach(function (g) {
+    g.items.forEach(function (item) {
+      let target = g.c;
+      const h = plantMaxHeight(item);
+      if (h !== null) {
+        if (g.c === 2 && h >= 20) target = 3;
+        else if (g.c === 3 && h < 12) target = 2;
+      }
+      if (target !== g.c) moved++;
+      byLayer[target].push(item);
+    });
+  });
+  if (!moved) return t;
+  const out = preface.slice();
+  byLayer.forEach(function (items, i) {
+    if (!items.length) return;
+    out.push('LAYER: ' + ORDER[i]);
+    items.forEach(function (x) { out.push(x); });
+  });
+  return t.slice(0, ps.start) + out.join('\n') + trail + t.slice(ps.end);
+}
+
 // ---------- free code fixes ----------
 function applyCodeFixes(t) {
   let out = t;
@@ -544,6 +613,7 @@ function plantLineProblem(nl) {
   if (nl.length > 1800) return 'too long (' + nl.length + ')';
   if (!nl.startsWith('- ')) return 'does not start with "- "';
   if (!/\([^)]+\)/.test(nl)) return 'no (Scientific name)';
+  if (/\b(omitted|substituted|substitute with|replaced with)\b|\bnot a [a-z ]{0,25}native\b/i.test(nl)) return 'contains a note about swapping plants instead of a plant entry';
   if (nl.indexOf('Attracts:') === -1) return 'missing "Attracts:"';
   if (!/Lifecycle:\s*(Perennial|Annual|Biennial)/i.test(nl)) return 'missing "Lifecycle: Perennial/Annual/Biennial"';
   return '';
@@ -939,6 +1009,7 @@ exports.handler = async function (event) {
         text = rv.text; reviewed = rv.changed; reviewerOk = rv.ok; reviewerRan = true; reviewerNotes = rv.notes || ''; reviewerProposed = rv.proposed || 0; reviewerDetail = rv.detail || null;
         text = applyCodeFixes(text);
       }
+      text = fixLayers(text);
       const hl = addHostLabels(text, siteDetails); text = hl.text; hostLabelsAdded = hl.added;
     }
 
